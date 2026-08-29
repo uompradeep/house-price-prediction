@@ -1,29 +1,28 @@
-name: Trigger auto deployment for house-price-prediction
+name: Build and Deploy House Price Prediction
 
-# When this action will be executed
 on:
-  # Automatically trigger it when detected changes in repo
   push:
-    branches: 
-      [ main ]
-    paths:
-    - '**'
-    - '.github/workflows/house-price-prediction-AutoDeployTrigger-dabae60b-0f33-4214-9478-2ce2b635bd90.yml'
+    branches:
+      - main
 
-  # Allow manual trigger 
-  workflow_dispatch:      
+  workflow_dispatch:
 
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
-    permissions: 
-      id-token: write #This is required for requesting the OIDC JWT Token
-      contents: read #Required when GH token is used to authenticate with private repo
+
+    permissions:
+      id-token: write
+      contents: read
 
     steps:
-      - name: Checkout to the branch
-        uses: actions/checkout@v2
 
+      # 1. Checkout source code
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+
+      # 2. Login to Azure
       - name: Azure Login
         uses: azure/login@v2
         with:
@@ -31,19 +30,42 @@ jobs:
           tenant-id: ${{ secrets.HOUSEPRICEPREDICTION_AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.HOUSEPRICEPREDICTION_AZURE_SUBSCRIPTION_ID }}
 
-      - name: Build and push container image to registry
-        uses: azure/container-apps-deploy-action@v2
+
+      # 3. Login to Azure Container Registry
+      - name: Login to Azure Container Registry
+        uses: docker/login-action@v3
         with:
-          appSourcePath: ${{ github.workspace }}
-          _dockerfilePathKey_: _dockerfilePath_
-          _targetLabelKey_: _targetLabel_
-          registryUrl: 
-          registryUsername: ${{ secrets.HOUSEPRICEPREDICTION_REGISTRY_USERNAME }}
-          registryPassword: ${{ secrets.HOUSEPRICEPREDICTION_REGISTRY_PASSWORD }}
-          containerAppName: house-price-prediction
-          resourceGroup: PRADEEP
-          imageToBuild: default/[parameters('containerAppName')]:${{ github.sha }}
-          _buildArgumentsKey_: |
-            _buildArgumentsValues_
+          registry: ${{ secrets.ACR_LOGIN_SERVER }}
+          username: ${{ secrets.ACR_USERNAME }}
+          password: ${{ secrets.ACR_PASSWORD }}
 
 
+      # 4. Build Docker image and push it to ACR
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ secrets.ACR_LOGIN_SERVER }}/house-price-prediction:${{ github.sha }}
+            ${{ secrets.ACR_LOGIN_SERVER }}/house-price-prediction:latest
+
+
+      # 5. Configure Container App to access ACR
+      - name: Configure ACR access
+        run: |
+          az containerapp registry set \
+            --name house-price-prediction \
+            --resource-group PRADEEP \
+            --server ${{ secrets.ACR_LOGIN_SERVER }} \
+            --username ${{ secrets.ACR_USERNAME }} \
+            --password ${{ secrets.ACR_PASSWORD }}
+
+
+      # 6. Deploy the new image to Azure Container Apps
+      - name: Deploy to Azure Container Apps
+        run: |
+          az containerapp update \
+            --name house-price-prediction \
+            --resource-group PRADEEP \
+            --image ${{ secrets.ACR_LOGIN_SERVER }}/house-price-prediction:${{ github.sha }}
