@@ -1,4 +1,5 @@
 # House Price Prediction Application
+https://house-price-prediction.victoriousdesert-e9036454.southindia.azurecontainerapps.io/
 
 ## The Problem (OK)
 
@@ -82,6 +83,9 @@ Run the container:
 
 The Docker image is stored in Azure Container Registry (ACR) and deployed
 to Microsoft Azure.
+
+## URL can be accessed through :
+https://house-price-prediction.victoriousdesert-e9036454.southindia.azurecontainerapps.io/
 
 ## Author (OK)
 
